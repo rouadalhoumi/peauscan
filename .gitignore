@@ -218,3 +218,33 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Environments and secrets
+.venv/
+.env
+*.env
+secrets/
+
+# Datasets and anything with faces: NEVER commit
+ml/data/
+*.jpg
+*.jpeg
+*.png
+!docs/**/*.png
+
+# Training outputs
+ml/runs/
+wandb/
+*.pt
+*.pth
+*.ckpt
+
+# Notebooks noise
+.ipynb_checkpoints/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+!mobile/**/*.png
