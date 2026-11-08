@@ -1,0 +1,44 @@
+{
+  "scan_id": "b3f1c2a0-0000-4000-8000-000000000001",
+  "created_at": "2026-10-08T10:15:00Z",
+  "overall": {
+    "acne":     {"level": "moderate", "score": 48, "count": 9},
+    "wrinkles": {"level": "low",      "score": 22, "area_pct": 3.4},
+    "spots":    {"level": "high",     "score": 71, "area_pct": 6.8}
+  },
+  "images": [
+    {
+      "angle": "front",
+      "overlay_url": null,
+      "acne_boxes": [
+        {"x": 0.41, "y": 0.33, "w": 0.04, "h": 0.04, "confidence": 0.86},
+        {"x": 0.58, "y": 0.45, "w": 0.05, "h": 0.05, "confidence": 0.74}
+      ]
+    },
+    {"angle": "left",  "overlay_url": null, "acne_boxes": []},
+    {"angle": "right", "overlay_url": null, "acne_boxes": []}
+  ],
+  "recommendations": [
+    {
+      "problem": "acne",
+      "level": "moderate",
+      "ingredients": ["acide salicylique", "niacinamide"],
+      "routine": {
+        "morning": ["Nettoyant doux", "Niacinamide", "SPF 50"],
+        "evening": ["Nettoyant doux", "Acide salicylique"]
+      },
+      "advice": ["Utilisez des produits non comédogènes"]
+    },
+    {
+      "problem": "spots",
+      "level": "high",
+      "ingredients": ["vitamine C", "acide azélaïque"],
+      "routine": {
+        "morning": ["Nettoyant doux", "Vitamine C", "SPF 50"],
+        "evening": ["Nettoyant doux", "Acide azélaïque"]
+      },
+      "advice": ["Protégez-vous du soleil tous les jours"]
+    }
+  ],
+  "disclaimer": "PeauScan n'est pas un dispositif médical. Les résultats ne remplacent pas l'avis d'un dermatologue."
+}
