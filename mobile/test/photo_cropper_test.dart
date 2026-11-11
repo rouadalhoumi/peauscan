@@ -19,7 +19,10 @@ void main() {
   setUp(() => dir = Directory.systemTemp.createTempSync('peauscan_test'));
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('visage détecté : recadrage autour du visage, sans redimensionner',
+  const view = Size(400, 800);
+  const oval = Rect.fromLTWH(100, 200, 200, 300);
+
+  test('ovale + 8 % de marge, agrandi à 720 px, visage vérifié par ML Kit',
       () async {
     final source = makeSource(dir);
     String? seenPath;
@@ -28,8 +31,8 @@ void main() {
     final info = await cropSelfie(
       sourcePath: source.path,
       angle: CaptureAngle.front,
-      viewSize: const Size(400, 800),
-      oval: const Rect.fromLTWH(100, 200, 200, 300),
+      viewSize: view,
+      oval: oval,
       mirror: false,
       // L'image de détection fait 720 x 1280 (photo réduite d'un facteur 1,5).
       findFaces: (path) async {
@@ -39,42 +42,68 @@ void main() {
       },
     );
 
-    expect(info.faceDetected, isTrue);
-    expect(info.sourceWidth, 1080);
-    expect(info.sourceHeight, 1920);
-    expect(info.cropX, 180);
-    expect(info.cropY, 528);
+    expect(info.cropByFace, isFalse);
+    expect(info.cropX, 262);
+    expect(info.cropY, 422);
+    expect(info.regionWidth, 556);
+    expect(info.regionHeight, 836);
     expect(info.width, 720);
-    expect(info.height, 792);
+    expect(info.height, 1083);
+    expect(info.upscaled, isTrue);
     expect(info.meetsMinSide, isTrue);
-    expect(info.guideLeft, closeTo(0.25, 1e-6));
-    expect(info.guideRight, closeTo(0.75, 1e-6));
+
+    expect(info.faceFound, isTrue);
+    expect(info.faceInside, isTrue);
+    expect(info.faceLeft!, closeTo(98 / 556, 1e-6));
 
     final out = img.decodeJpg(File(info.path).readAsBytesSync())!;
     expect(out.width, 720);
-    expect(out.height, 792);
+    expect(out.height, 1083);
 
     expect(seenExisted, isTrue);
     expect(File(seenPath!).existsSync(), isFalse);
     expect(source.existsSync(), isFalse);
   });
 
-  test('aucun visage : repli sur le recadrage par l\'ovale', () async {
+  test('aucun visage trouvé : le recadrage est le même', () async {
     final source = makeSource(dir);
 
     final info = await cropSelfie(
       sourcePath: source.path,
       angle: CaptureAngle.front,
-      viewSize: const Size(400, 800),
-      oval: const Rect.fromLTWH(100, 200, 200, 300),
+      viewSize: view,
+      oval: oval,
       mirror: false,
       findFaces: (path) async => <Rect>[],
     );
 
-    expect(info.faceDetected, isFalse);
-    expect(info.width, 556);
-    expect(info.height, 836);
-    expect(info.meetsMinSide, isFalse);
-    expect(source.existsSync(), isFalse);
+    expect(info.faceFound, isFalse);
+    expect(info.cropByFace, isFalse);
+    expect(info.regionWidth, 556);
+    expect(info.regionHeight, 836);
+  });
+
+  test('cropByFace : recadrage autour du visage, sans agrandissement',
+      () async {
+    final source = makeSource(dir);
+
+    final info = await cropSelfie(
+      sourcePath: source.path,
+      angle: CaptureAngle.front,
+      viewSize: view,
+      oval: oval,
+      mirror: false,
+      cropByFace: true,
+      findFaces: (path) async => [const Rect.fromLTWH(240, 480, 240, 320)],
+    );
+
+    expect(info.cropByFace, isTrue);
+    expect(info.cropX, 180);
+    expect(info.cropY, 528);
+    expect(info.width, 720);
+    expect(info.height, 792);
+    expect(info.upscaled, isFalse);
+    expect(info.guideLeft, closeTo(0.25, 1e-6));
+    expect(info.guideRight, closeTo(0.75, 1e-6));
   });
 }

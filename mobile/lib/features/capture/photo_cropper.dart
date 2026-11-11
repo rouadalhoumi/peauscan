@@ -17,6 +17,12 @@ const int kJpegQuality = 92;
 /// Côté le plus long de l'image utilisée pour la détection du visage.
 const int kDetectionMaxSide = 1280;
 
+/// false : recadrage sur l'ovale du guide + 8 % de marge (cadrage attendu par
+///         le modèle du serveur).
+/// true  : recadrage autour du visage détecté.
+/// Dans les deux cas, ML Kit détecte le visage pour la vérification (debug).
+const bool kCropByFace = false;
+
 class _Prep {
   final int photoWidth;
   final int photoHeight;
@@ -37,6 +43,7 @@ class _CropJob {
   final double ovalBottom;
   final bool mirror;
   final double? previewAspect;
+  final bool cropByFace;
 
   /// Visage détecté (gauche, haut, droite, bas) en pixels de la photo, ou null.
   final List<double>? face;
@@ -52,21 +59,22 @@ class _CropJob {
     required this.ovalBottom,
     required this.mirror,
     required this.previewAspect,
+    required this.cropByFace,
     required this.face,
   });
 }
 
-/// Recadre la photo prise autour du visage détecté, en pleine résolution.
+/// Recadre la photo prise, en pleine résolution.
 ///
-/// 1. La photo est redressée (EXIF) et réduite pour la détection.
-/// 2. [findFaces] (ML Kit par défaut) trouve le visage ; s'il y en a plusieurs,
-///    on garde le plus grand.
-/// 3. On découpe la photo d'origine autour du visage, avec des marges, en
-///    veillant à un côté court d'au moins 720 px. Aucun redimensionnement.
+/// - Par défaut : rectangle de l'ovale du guide + 8 % de marge, converti de
+///   l'aperçu ([viewSize], [oval]) vers la photo ([mirror] pour la caméra
+///   frontale, [previewAspect] pour repérer un format d'aperçu différent).
+/// - Avec [cropByFace] : rectangle autour du visage détecté.
 ///
-/// Si aucun visage n'est trouvé, on retombe sur le recadrage par l'ovale du
-/// guide ([viewSize], [oval], [mirror], [previewAspect]). La photo d'origine
-/// est supprimée une fois le recadrage écrit.
+/// Dans les deux cas, [findFaces] (ML Kit par défaut) cherche le visage dans la
+/// photo : il sert à la vérification affichée par l'écran de debug.
+/// Si le côté court est sous 720 px, l'image est agrandie (le cadrage reste le
+/// même). La photo d'origine est supprimée une fois le recadrage écrit.
 Future<CropInfo> cropSelfie({
   required String sourcePath,
   required CaptureAngle angle,
@@ -75,6 +83,7 @@ Future<CropInfo> cropSelfie({
   required bool mirror,
   double? previewAspect,
   FaceFinder? findFaces,
+  bool cropByFace = kCropByFace,
 }) async {
   final dir = File(sourcePath).parent.path;
   final sep = Platform.pathSeparator;
@@ -89,7 +98,7 @@ Future<CropInfo> cropSelfie({
   try {
     faces = await (findFaces ?? mlKitFaceFinder)(detPath);
   } catch (_) {
-    faces = const []; // détection indisponible : repli sur l'ovale
+    faces = const []; // détection indisponible : pas de vérification
   } finally {
     try {
       File(detPath).deleteSync();
@@ -122,6 +131,7 @@ Future<CropInfo> cropSelfie({
     ovalBottom: oval.bottom,
     mirror: mirror,
     previewAspect: previewAspect,
+    cropByFace: cropByFace && face != null,
     face: face,
   );
   final info = await Isolate.run(() => _cropWork(job));
@@ -169,17 +179,21 @@ CropInfo _cropWork(_CropJob job) {
   final imageSize = Size(photo.width.toDouble(), photo.height.toDouble());
 
   final faceValues = job.face;
+  final faceRect = faceValues == null
+      ? null
+      : Rect.fromLTRB(
+          faceValues[0],
+          faceValues[1],
+          faceValues[2],
+          faceValues[3],
+        );
+
   final Rect cropRect;
-  final Rect guide; // visage (ou ovale), dans le repère de la photo
-  if (faceValues != null) {
-    guide = Rect.fromLTRB(
-      faceValues[0],
-      faceValues[1],
-      faceValues[2],
-      faceValues[3],
-    );
+  final Rect guide; // ce qui guide le recadrage, dans le repère de la photo
+  if (job.cropByFace && faceRect != null) {
+    guide = faceRect;
     cropRect = faceCropRect(
-      face: guide,
+      face: faceRect,
       image: imageSize,
       minSide: kMinCropSide.toDouble(),
     );
@@ -214,8 +228,21 @@ CropInfo _cropWork(_CropJob job) {
     throw const FormatException('Zone de recadrage vide');
   }
 
-  final cropped = img.copyCrop(photo, x: x, y: y, width: w, height: h);
-  final jpg = img.encodeJpg(cropped, quality: kJpegQuality);
+  var out = img.copyCrop(photo, x: x, y: y, width: w, height: h);
+
+  // Côté court sous le minimum : on agrandit, le cadrage reste le même.
+  final shorter = math.min(w, h);
+  if (shorter < kMinCropSide) {
+    final k = kMinCropSide / shorter;
+    out = img.copyResize(
+      out,
+      width: (w * k).round(),
+      height: (h * k).round(),
+      interpolation: img.Interpolation.cubic,
+    );
+  }
+
+  final jpg = img.encodeJpg(out, quality: kJpegQuality);
   File(job.outputPath).writeAsBytesSync(jpg);
 
   final previewAspect = job.previewAspect;
@@ -229,15 +256,21 @@ CropInfo _cropWork(_CropJob job) {
     sourceHeight: photo.height,
     cropX: x,
     cropY: y,
-    width: w,
-    height: h,
+    regionWidth: w,
+    regionHeight: h,
+    width: out.width,
+    height: out.height,
     bytes: jpg.length,
-    faceDetected: faceValues != null,
+    cropByFace: job.cropByFace && faceRect != null,
     mirrored: job.mirror,
+    aspectGap: aspectGap,
     guideLeft: _unit((guide.left - x) / w),
     guideTop: _unit((guide.top - y) / h),
     guideRight: _unit((guide.right - x) / w),
     guideBottom: _unit((guide.bottom - y) / h),
-    aspectGap: aspectGap,
+    faceLeft: faceRect == null ? null : (faceRect.left - x) / w,
+    faceTop: faceRect == null ? null : (faceRect.top - y) / h,
+    faceRight: faceRect == null ? null : (faceRect.right - x) / w,
+    faceBottom: faceRect == null ? null : (faceRect.bottom - y) / h,
   );
 }
