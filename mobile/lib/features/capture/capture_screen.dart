@@ -12,6 +12,8 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart'
         InputImageRotation;
 
 import 'capture_state.dart';
+import 'crop_info.dart';
+import 'photo_cropper.dart';
 import 'face_check.dart';
 import 'face_oval_painter.dart';
 import 'image_quality.dart';
@@ -73,7 +75,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     WidgetsBinding.instance.addObserver(this);
     if (widget.onlyAngle == null) {
       // Nouvelle série : on efface les photos de la série précédente.
-      Future.microtask(() => ref.read(capturedPhotosProvider.notifier).clear());
+      Future.microtask(() {
+        ref.read(capturedPhotosProvider.notifier).clear();
+        ref.read(cropInfoProvider.notifier).clear();
+      });
     }
     _initCamera();
   }
@@ -249,6 +254,49 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     setState(() => _error = message);
   }
 
+  /// Recadre la photo autour de l'ovale, en pleine résolution, et la garde
+  /// à la place de la photo d'origine.
+  Future<bool> _storeCrop(
+    CameraController controller,
+    String sourcePath,
+  ) async {
+    final view = _viewSize;
+    if (view == null) {
+      _cropFailed();
+      return false;
+    }
+    try {
+      final preview = controller.value.previewSize;
+      final info = await cropSelfie(
+        sourcePath: sourcePath,
+        angle: _current,
+        viewSize: view,
+        oval: FaceOvalPainter.ovalRect(view),
+        mirror:
+            controller.description.lensDirection == CameraLensDirection.front,
+        // previewSize est en paysage : largeur / hauteur en portrait.
+        previewAspect: preview == null ? null : preview.height / preview.width,
+      );
+      if (!mounted) return false;
+      ref.read(cropInfoProvider.notifier).setInfo(_current, info);
+      ref.read(capturedPhotosProvider.notifier).setPhoto(_current, info.path);
+      return true;
+    } catch (_) {
+      _cropFailed();
+      return false;
+    }
+  }
+
+  void _cropFailed() {
+    if (!mounted) return;
+    setState(() => _taking = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Le recadrage de la photo a échoué. Réessayez.'),
+      ),
+    );
+  }
+
   Future<void> _takePhoto() async {
     final controller = _controller;
     if (controller == null ||
@@ -261,7 +309,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     try {
       final file = await controller.takePicture();
       if (!mounted) return;
-      ref.read(capturedPhotosProvider.notifier).setPhoto(_current, file.path);
+      final saved = await _storeCrop(controller, file.path);
+      if (!saved || !mounted) return;
       if (_index < _angles.length - 1) {
         // Photo suivante.
         setState(() {

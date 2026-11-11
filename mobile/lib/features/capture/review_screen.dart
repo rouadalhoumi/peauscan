@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../results/sending_screen.dart';
+import 'crop_debug_screen.dart';
+import 'image_quality.dart' show kShowQualityDebug;
 import 'capture_screen.dart';
 import 'capture_state.dart';
 
@@ -23,7 +25,18 @@ class ReviewScreen extends ConsumerWidget {
     final complete = CaptureAngle.values.every(photos.containsKey);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Vérifiez vos photos')),
+      appBar: AppBar(
+        actions: [
+          if (kShowQualityDebug)
+            IconButton(
+              tooltip: 'Images envoyées (debug)',
+              icon: const Icon(Icons.bug_report_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CropDebugScreen()),
+              ),
+            ),
+        ],
+        title: const Text('Vérifiez vos photos')),
       body: SafeArea(
         child: Column(
           children: [
@@ -95,7 +108,7 @@ class _PhotoCard extends StatelessWidget {
             Image.file(
               File(path!),
               height: 260,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               semanticLabel: 'Photo : ${angle.label}',
             )
           else
