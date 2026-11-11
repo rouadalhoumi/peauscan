@@ -1,13 +1,24 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart'
+    show
+        FaceDetector,
+        FaceDetectorMode,
+        FaceDetectorOptions,
+        InputImage,
+        InputImageFormat,
+        InputImageMetadata,
+        InputImageRotation;
 
 import 'capture_state.dart';
+import 'face_check.dart';
 import 'face_oval_painter.dart';
 import 'image_quality.dart';
 import 'review_screen.dart';
 
-/// Caméra frontale avec ovale de guidage et contrôles de qualité.
+/// Caméra frontale avec ovale de guidage et contrôles de qualité
+/// (luminosité, netteté, visage détecté et centré).
 /// Prend les 3 photos à la suite (face, gauche, droite), ou une seule
 /// si [onlyAngle] est donné (reprise depuis l'écran de relecture).
 class CaptureScreen extends ConsumerStatefulWidget {
@@ -27,9 +38,19 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   bool _wasInactive = false;
   int _index = 0;
 
-  // Contrôles de qualité (luminosité, netteté).
+  // Contrôles de qualité (luminosité, netteté, visage).
+  final _detector = FaceDetector(
+    options: FaceDetectorOptions(
+      performanceMode: FaceDetectorMode.fast,
+      minFaceSize: 0.15,
+    ),
+  );
   QualityResult? _quality;
+  FaceCheck? _face;
   bool _qualityAvailable = false;
+  bool _faceFailed = false; // détection du visage indisponible : on ne bloque pas
+  bool _analyzing = false;
+  Size? _viewSize;
   DateTime _lastAnalysis = DateTime.fromMillisecondsSinceEpoch(0);
 
   List<CaptureAngle> get _angles =>
@@ -37,8 +58,14 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
 
   CaptureAngle get _current => _angles[_index];
 
+  bool get _checksPassed {
+    final q = _quality;
+    if (q == null || !q.isOk) return false;
+    return _faceFailed || (_face?.isOk ?? false);
+  }
+
   /// Si les contrôles sont indisponibles, on laisse quand même prendre la photo.
-  bool get _canShoot => !_qualityAvailable || (_quality?.isOk ?? false);
+  bool get _canShoot => !_qualityAvailable || _checksPassed;
 
   @override
   void initState() {
@@ -55,6 +82,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
+    _detector.close();
     super.dispose();
   }
 
@@ -86,12 +114,12 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         (c) => c.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,
       );
-      // veryHigh = 1080p. On pourra passer à ultraHigh si Personne B le demande.
+      // veryHigh = 1080p. NV21 est le format attendu par ML Kit sur Android.
       final controller = CameraController(
         front,
         ResolutionPreset.veryHigh,
         enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.yuv420,
+        imageFormatGroup: ImageFormatGroup.nv21,
       );
       await controller.initialize(); // demande la permission caméra au besoin
       if (!mounted) {
@@ -100,7 +128,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       }
       var streaming = false;
       try {
-        await controller.startImageStream(_onFrame);
+        await controller.startImageStream((image) => _onFrame(image, controller));
         streaming = true;
       } on CameraException {
         // Contrôles indisponibles : on laisse quand même prendre la photo.
@@ -113,6 +141,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         _error = null;
         _controller = controller;
         _quality = null;
+        _face = null;
+        _faceFailed = false;
         _qualityAvailable = streaming;
       });
     } on CameraException catch (e) {
@@ -126,21 +156,92 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     }
   }
 
-  // Analyse une image sur ~2,5 par seconde (le plan 0 est la luminance).
-  void _onFrame(CameraImage image) {
+  // Analyse une image sur ~2,5 par seconde, sans empiler les analyses.
+  void _onFrame(CameraImage image, CameraController controller) {
     final now = DateTime.now();
-    if (now.difference(_lastAnalysis) < const Duration(milliseconds: 400)) {
+    if (_analyzing ||
+        now.difference(_lastAnalysis) < const Duration(milliseconds: 400)) {
       return;
     }
     _lastAnalysis = now;
+    _analyzing = true;
+    _analyze(image, controller).whenComplete(() => _analyzing = false);
+  }
+
+  Future<void> _analyze(CameraImage image, CameraController controller) async {
+    // 1. Luminosité et netteté (le plan 0 est la luminance).
     final plane = image.planes.first;
-    final result = assessQuality(
+    final quality = assessQuality(
       luma: plane.bytes,
       width: image.width,
       height: image.height,
       rowStride: plane.bytesPerRow,
     );
-    if (mounted) setState(() => _quality = result);
+
+    // 2. Visage détecté et centré dans l'ovale.
+    FaceCheck? face;
+    final rotation = _rotationFor(controller.description.sensorOrientation);
+    final input = _toInputImage(image, rotation);
+    final view = _viewSize;
+    if (input == null) {
+      _faceFailed = true;
+    } else if (view != null && !_faceFailed) {
+      try {
+        final faces = await _detector.processImage(input);
+        final turned = rotation == InputImageRotation.rotation90deg ||
+            rotation == InputImageRotation.rotation270deg;
+        final upright = turned
+            ? Size(image.height.toDouble(), image.width.toDouble())
+            : Size(image.width.toDouble(), image.height.toDouble());
+        final mirror =
+            controller.description.lensDirection == CameraLensDirection.front;
+        face = assessFace(
+          faces: [
+            for (final f in faces)
+              mapFaceToScreen(
+                box: f.boundingBox,
+                imageSize: upright,
+                screen: view,
+                mirror: mirror,
+              ),
+          ],
+          oval: FaceOvalPainter.ovalRect(view),
+        );
+      } catch (_) {
+        _faceFailed = true;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _quality = quality;
+        _face = face;
+      });
+    }
+  }
+
+  // L'application est verrouillée en portrait : la rotation de l'image est
+  // celle du capteur.
+  InputImageRotation? _rotationFor(int degrees) => switch (degrees) {
+        0 => InputImageRotation.rotation0deg,
+        90 => InputImageRotation.rotation90deg,
+        180 => InputImageRotation.rotation180deg,
+        270 => InputImageRotation.rotation270deg,
+        _ => null,
+      };
+
+  InputImage? _toInputImage(CameraImage image, InputImageRotation? rotation) {
+    if (rotation == null || image.planes.length != 1) return null;
+    final plane = image.planes.first;
+    return InputImage.fromBytes(
+      bytes: plane.bytes,
+      metadata: InputImageMetadata(
+        size: Size(image.width.toDouble(), image.height.toDouble()),
+        rotation: rotation,
+        format: InputImageFormat.nv21,
+        bytesPerRow: plane.bytesPerRow,
+      ),
+    );
   }
 
   void _showError(String message) {
@@ -214,54 +315,66 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     final quality = _quality;
     final ovalColor = quality == null
         ? Colors.white
-        : (quality.isOk ? Colors.greenAccent : Colors.orangeAccent);
+        : (_checksPassed ? Colors.greenAccent : Colors.orangeAccent);
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Aperçu qui remplit l'écran (recadré si besoin).
-        ClipRect(
-          child: FittedBox(
-            fit: BoxFit.cover,
-            child: SizedBox(
-              width: preview.height,
-              height: preview.width,
-              child: CameraPreview(controller),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Taille de la zone d'affichage : sert à placer le visage par rapport à l'ovale.
+        _viewSize = constraints.biggest;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // Aperçu qui remplit l'écran (recadré si besoin).
+            ClipRect(
+              child: FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: preview.height,
+                  height: preview.width,
+                  child: CameraPreview(controller),
+                ),
+              ),
             ),
-          ),
-        ),
-        // Masque sombre avec l'ovale de guidage (vert si les conditions sont bonnes).
-        SizedBox.expand(
-          child: CustomPaint(painter: FaceOvalPainter(borderColor: ovalColor)),
-        ),
-        SafeArea(
-          child: Column(
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  tooltip: 'Fermer',
-                  icon: const Icon(Icons.close, color: Colors.white, size: 30),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
+            // Masque sombre avec l'ovale de guidage (vert si tout est bon).
+            SizedBox.expand(
+              child: CustomPaint(
+                painter: FaceOvalPainter(borderColor: ovalColor),
               ),
-              _PromptBanner(
-                step: 'Photo ${_index + 1} sur ${_angles.length}',
-                prompt: _current.prompt,
+            ),
+            SafeArea(
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Fermer',
+                      icon: const Icon(Icons.close, color: Colors.white, size: 30),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  _PromptBanner(
+                    step: 'Photo ${_index + 1} sur ${_angles.length}',
+                    prompt: _current.prompt,
+                  ),
+                  const Spacer(),
+                  _QualityHint(
+                    quality: quality,
+                    face: _face,
+                    faceRequired: !_faceFailed,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 32),
+                    child: _ShutterButton(
+                      busy: _taking || !_canShoot,
+                      onTap: _takePhoto,
+                    ),
+                  ),
+                ],
               ),
-              const Spacer(),
-              _QualityHint(result: quality),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 32),
-                child: _ShutterButton(
-                  busy: _taking || !_canShoot,
-                  onTap: _takePhoto,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -305,29 +418,50 @@ class _PromptBanner extends StatelessWidget {
   }
 }
 
-/// Message sur la qualité de l'image (luminosité, netteté).
+/// Message sur la qualité de l'image (luminosité, netteté, visage).
 class _QualityHint extends StatelessWidget {
-  final QualityResult? result;
+  final QualityResult? quality;
+  final FaceCheck? face;
+  final bool faceRequired;
 
-  const _QualityHint({required this.result});
+  const _QualityHint({
+    required this.quality,
+    required this.face,
+    required this.faceRequired,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final r = result;
-    if (r == null) return const SizedBox.shrink();
+    final q = quality;
+    if (q == null) return const SizedBox.shrink();
+
+    // Un seul message à la fois : d'abord la lumière et la netteté, puis le visage.
+    String? problem;
+    if (!q.isOk) {
+      problem = q.issues.first.message;
+    } else if (faceRequired) {
+      problem = face == null ? 'Analyse du visage…' : face!.issue?.message;
+    }
+    final ok = problem == null;
+
+    final f = face;
+    final faceDebug = (f == null || f.ratio == null)
+        ? 'Visage : aucun'
+        : 'Visage ${(f.ratio! * 100).round()} % · '
+            'dx ${(f.dx! * 100).round()} · dy ${(f.dy! * 100).round()}';
+
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: (r.isOk ? Colors.green : Colors.deepOrange)
-            .withValues(alpha: 0.85),
+        color: (ok ? Colors.green : Colors.deepOrange).withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            r.isOk ? 'Conditions correctes' : r.issues.first.message,
+            ok ? 'Conditions correctes' : problem,
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.white,
@@ -337,7 +471,9 @@ class _QualityHint extends StatelessWidget {
           ),
           if (kShowQualityDebug)
             Text(
-              'Luminosité ${r.brightness.round()} · Netteté ${r.sharpness.round()}',
+              'Luminosité ${q.brightness.round()} · Netteté ${q.sharpness.round()}'
+              '${faceRequired ? '\n$faceDebug' : ''}',
+              textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
         ],
