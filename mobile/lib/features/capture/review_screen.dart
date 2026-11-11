@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../results/sending_screen.dart';
 import 'capture_screen.dart';
 import 'capture_state.dart';
 
@@ -29,7 +30,6 @@ class ReviewScreen extends ConsumerWidget {
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.all(16),
-
                 children: [
                   for (final angle in CaptureAngle.values)
                     _PhotoCard(
@@ -46,23 +46,17 @@ class ReviewScreen extends ConsumerWidget {
                 children: [
                   FilledButton(
                     onPressed: complete
-                        ? () {
-                            // L'envoi à l'API sera branché à l'étape 5.
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  "L'envoi des photos sera ajouté à l'étape 5.",
-                                ),
+                        ? () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const SendingScreen(),
                               ),
-                            );
-                          }
+                            )
                         : null,
                     child: const Text('Continuer'),
                   ),
                   TextButton(
                     onPressed: () => Navigator.of(context).pushReplacement(
                       MaterialPageRoute(builder: (_) => const CaptureScreen()),
-
                     ),
                     child: const Text('Tout recommencer'),
                   ),
@@ -95,7 +89,6 @@ class _PhotoCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       clipBehavior: Clip.antiAlias,
       child: Column(
-
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (path != null)
