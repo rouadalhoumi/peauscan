@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/models/scan_result.dart';
 
-/// Une photo analysée. Si le serveur fournit `overlay_url`, on l'affiche ;
-/// sinon on montre la photo envoyée, avec les zones d'acné dessinées dessus.
-/// Les coordonnées des zones sont relatives à l'image envoyée (0 à 1).
+/// Une photo analysée. On montre toujours la photo envoyée par l'app ;
+/// si le serveur fournit `overlay_url` (PNG de même taille et même
+/// orientation), il est dessiné par-dessus, jamais à la place. Les zones
+/// d'acné éventuelles sont dessinées en jaune (coordonnées relatives à
+/// l'image envoyée, de 0 à 1, coin haut-gauche).
 class ScanPhotoView extends StatefulWidget {
   final String? path;
   final ScanImage image;
@@ -32,7 +34,7 @@ class _ScanPhotoViewState extends State<ScanPhotoView> {
   void initState() {
     super.initState();
     final path = widget.path;
-    if (path == null || widget.image.overlayUrl != null) return;
+    if (path == null) return;
 
     final stream = FileImage(File(path)).resolve(const ImageConfiguration());
     final listener = ImageStreamListener(
@@ -60,16 +62,7 @@ class _ScanPhotoViewState extends State<ScanPhotoView> {
     final path = widget.path;
     final Widget content;
 
-    if (url != null) {
-      content = Image.network(
-        url,
-        fit: BoxFit.fitWidth,
-        errorBuilder: (context, error, stackTrace) => const SizedBox(
-          height: 120,
-          child: Center(child: Text('Image indisponible')),
-        ),
-      );
-    } else if (path == null) {
+    if (path == null) {
       content = const SizedBox(
         height: 60,
         child: Center(child: Text('Photo non disponible')),
@@ -89,6 +82,13 @@ class _ScanPhotoViewState extends State<ScanPhotoView> {
               fit: StackFit.expand,
               children: [
                 Image.file(File(path), fit: BoxFit.fill),
+                if (url != null)
+                  Image.network(
+                    url,
+                    fit: BoxFit.fill,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
                 if (widget.image.acneBoxes.isNotEmpty)
                   CustomPaint(painter: _BoxesPainter(widget.image.acneBoxes)),
               ],

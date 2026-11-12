@@ -6,6 +6,7 @@ import '../capture/capture_state.dart';
 import 'results_format.dart';
 import 'scan_controller.dart';
 import 'scan_photo_view.dart';
+import 'status_message.dart';
 
 CaptureAngle? _angleOf(String apiName) {
   for (final a in CaptureAngle.values) {
@@ -28,6 +29,10 @@ class ResultsScreen extends ConsumerWidget {
       return const Scaffold(body: Center(child: Text('Aucun résultat.')));
     }
 
+    final notice = resultNotice(result);
+    final disclaimer =
+        result.disclaimer.isEmpty ? kDisclaimerFallback : result.disclaimer;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Résultats'),
@@ -45,33 +50,36 @@ class ResultsScreen extends ConsumerWidget {
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
-                  _ProblemCard(
-                    title: problemLabel('acne'),
-                    summary: result.acne,
-                  ),
-                  _ProblemCard(
-                    title: problemLabel('wrinkles'),
-                    summary: result.wrinkles,
-                  ),
-                  _ProblemCard(
-                    title: problemLabel('spots'),
-                    summary: result.spots,
-                  ),
-                  if (result.images.isNotEmpty) ...[
-                    const _SectionTitle('Vos photos'),
-                    for (final image in result.images)
-                      _PhotoSection(
-                        image: image,
-                        path: photos[_angleOf(image.angle)],
-                      ),
-                  ],
-                  if (result.recommendations.isNotEmpty) ...[
-                    const _SectionTitle('Nos conseils'),
-                    for (final rec in result.recommendations)
-                      _RecommendationCard(rec: rec),
+                  if (notice != null) _NoticeCard(message: notice),
+                  if (result.hasScores) ...[
+                    _ProblemCard(
+                      title: problemLabel('acne'),
+                      summary: result.acne!,
+                    ),
+                    _ProblemCard(
+                      title: problemLabel('wrinkles'),
+                      summary: result.wrinkles!,
+                    ),
+                    _ProblemCard(
+                      title: problemLabel('spots'),
+                      summary: result.spots!,
+                    ),
+                    if (result.images.isNotEmpty) ...[
+                      const _SectionTitle('Vos photos'),
+                      for (final image in result.images)
+                        _PhotoSection(
+                          image: image,
+                          path: photos[_angleOf(image.angle)],
+                        ),
+                    ],
+                    if (result.recommendations.isNotEmpty) ...[
+                      const _SectionTitle('Nos conseils'),
+                      for (final rec in result.recommendations)
+                        _RecommendationCard(rec: rec),
+                    ],
                   ],
                   const SizedBox(height: 16),
-                  Text(result.disclaimer, style: textTheme.bodyMedium),
+                  Text(disclaimer, style: textTheme.bodyMedium),
                 ],
               ),
             ),
@@ -91,6 +99,34 @@ class ResultsScreen extends ConsumerWidget {
                   },
                   child: const Text('Terminer'),
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeCard extends StatelessWidget {
+  final String message;
+
+  const _NoticeCard({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.info_outline),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
           ],

@@ -14,6 +14,25 @@ Level levelFromString(String value) {
   }
 }
 
+/// Statut global de l'analyse ("status" dans le contrat).
+/// - ok : les scores sont disponibles ;
+/// - normal : aucun des trois problèmes n'a été repéré ;
+/// - uncertain : le modèle ne peut pas conclure.
+/// Champ absent = ok (mock et anciens contrats). Valeur inconnue = uncertain.
+enum ResultStatus { ok, normal, uncertain }
+
+ResultStatus resultStatusFromString(String? value) {
+  switch (value) {
+    case null:
+    case 'ok':
+      return ResultStatus.ok;
+    case 'normal':
+      return ResultStatus.normal;
+    default:
+      return ResultStatus.uncertain;
+  }
+}
+
 /// Résumé d'un problème (acné, rides ou taches).
 /// `count` n'existe que pour l'acné, `areaPct` que pour rides et taches.
 class ProblemSummary {
@@ -39,7 +58,8 @@ class ProblemSummary {
   }
 }
 
-/// Boîte autour d'un bouton d'acné, coordonnées normalisées entre 0 et 1.
+/// Boîte autour d'un bouton d'acné : x et y = coin haut-gauche, w et h =
+/// largeur et hauteur, tout normalisé entre 0 et 1 sur l'image envoyée.
 class AcneBox {
   final double x, y, w, h, confidence;
 
@@ -65,8 +85,8 @@ class AcneBox {
 /// Résultat pour une photo (face, gauche ou droite).
 class ScanImage {
   final String angle;
-  final String? overlayUrl; // null dans le mock
-  final List<AcneBox> acneBoxes;
+  final String? overlayUrl; // null en v1 (le modèle ne produit pas de masque)
+  final List<AcneBox> acneBoxes; // vide en v1 (classificateur)
 
   const ScanImage({
     required this.angle,
@@ -123,9 +143,10 @@ class Recommendation {
 class ScanResult {
   final String scanId;
   final DateTime createdAt;
-  final ProblemSummary acne;
-  final ProblemSummary wrinkles;
-  final ProblemSummary spots;
+  final ResultStatus status;
+  final ProblemSummary? acne;
+  final ProblemSummary? wrinkles;
+  final ProblemSummary? spots;
   final List<ScanImage> images;
   final List<Recommendation> recommendations;
   final String disclaimer;
@@ -133,30 +154,44 @@ class ScanResult {
   const ScanResult({
     required this.scanId,
     required this.createdAt,
-    required this.acne,
-    required this.wrinkles,
-    required this.spots,
+    this.status = ResultStatus.ok,
+    this.acne,
+    this.wrinkles,
+    this.spots,
     required this.images,
     required this.recommendations,
     required this.disclaimer,
   });
 
+  /// Les scores ne sont affichés que si l'analyse est conclusive et complète.
+  bool get hasScores =>
+      status == ResultStatus.ok &&
+      acne != null &&
+      wrinkles != null &&
+      spots != null;
+
   factory ScanResult.fromJson(Map<String, dynamic> json) {
-    final overall = json['overall'] as Map<String, dynamic>;
+    final overall = json['overall'] as Map<String, dynamic>? ?? {};
+
+    ProblemSummary? summary(String key) {
+      final raw = overall[key];
+      return raw is Map<String, dynamic> ? ProblemSummary.fromJson(raw) : null;
+    }
+
     return ScanResult(
       scanId: json['scan_id'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
-      acne: ProblemSummary.fromJson(overall['acne'] as Map<String, dynamic>),
-      wrinkles:
-          ProblemSummary.fromJson(overall['wrinkles'] as Map<String, dynamic>),
-      spots: ProblemSummary.fromJson(overall['spots'] as Map<String, dynamic>),
-      images: (json['images'] as List<dynamic>)
+      status: resultStatusFromString(json['status'] as String?),
+      acne: summary('acne'),
+      wrinkles: summary('wrinkles'),
+      spots: summary('spots'),
+      images: (json['images'] as List<dynamic>? ?? [])
           .map((i) => ScanImage.fromJson(i as Map<String, dynamic>))
           .toList(),
-      recommendations: (json['recommendations'] as List<dynamic>)
+      recommendations: (json['recommendations'] as List<dynamic>? ?? [])
           .map((r) => Recommendation.fromJson(r as Map<String, dynamic>))
           .toList(),
-      disclaimer: json['disclaimer'] as String,
+      disclaimer: json['disclaimer'] as String? ?? '',
     );
   }
 }
