@@ -5,6 +5,7 @@ import '../../core/api/models/scan_result.dart';
 import '../../core/api/providers.dart';
 import '../../core/api/scan_repository.dart';
 import '../capture/capture_state.dart';
+import '../history/history_controller.dart';
 
 enum ScanStatus { idle, uploading, analysing, done, failed }
 
@@ -64,6 +65,7 @@ class ScanController extends Notifier<ScanState> {
           );
         },
       );
+      await _saveToHistory(result);
       state = ScanState(
         status: ScanStatus.done,
         progress: 1,
@@ -78,6 +80,16 @@ class ScanController extends Notifier<ScanState> {
       );
     } finally {
       _running = false;
+    }
+  }
+
+  /// Garde l'analyse dans l'historique. Un échec d'écriture ne doit jamais
+  /// empêcher l'utilisatrice de voir son résultat.
+  Future<void> _saveToHistory(ScanResult result) async {
+    try {
+      await ref.read(historyProvider.notifier).add(result);
+    } catch (_) {
+      // Historique indisponible : on continue sans lui.
     }
   }
 

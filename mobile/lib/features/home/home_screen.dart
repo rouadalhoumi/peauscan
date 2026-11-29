@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/config/app_config.dart';
 import '../capture/capture_screen.dart';
+import '../history/history_screen.dart';
 
 /// Écran d'accueil : le bouton lance la capture guidée.
 class HomeScreen extends StatelessWidget {
@@ -53,6 +54,13 @@ class HomeScreen extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const CaptureScreen()),
                 ),
                 child: const Text("Commencer l'analyse"),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                ),
+                child: const Text('Historique'),
               ),
             ],
           ),
