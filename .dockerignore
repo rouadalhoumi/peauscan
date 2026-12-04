@@ -1,0 +1,7 @@
+.git
+mobile
+docs
+backend/.venv
+**/__pycache__
+*.jpg
+*.png
