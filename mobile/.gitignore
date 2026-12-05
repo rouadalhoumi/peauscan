@@ -43,3 +43,5 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Le .gitignore racine ignore "lib/" ; on garde le code Dart de l'app.
+!/lib/
