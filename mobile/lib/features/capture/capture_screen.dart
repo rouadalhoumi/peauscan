@@ -11,6 +11,7 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart'
         InputImageMetadata,
         InputImageRotation;
 
+import '../../core/api/providers.dart';
 import 'capture_state.dart';
 import 'crop_info.dart';
 import 'photo_cropper.dart';
@@ -73,6 +74,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Réveille le serveur gratuit (il s'endort après ~15 min sans requête).
+    ref.read(scanRepositoryProvider).checkHealth();
     if (widget.onlyAngle == null) {
       // Nouvelle série : on efface les photos de la série précédente.
       Future.microtask(() {
