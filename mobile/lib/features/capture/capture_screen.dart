@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'capture_state.dart';
 import 'face_oval_painter.dart';
+import 'image_quality.dart';
 import 'review_screen.dart';
 
-/// Caméra frontale avec ovale de guidage.
+/// Caméra frontale avec ovale de guidage et contrôles de qualité.
 /// Prend les 3 photos à la suite (face, gauche, droite), ou une seule
 /// si [onlyAngle] est donné (reprise depuis l'écran de relecture).
 class CaptureScreen extends ConsumerStatefulWidget {
@@ -26,11 +27,18 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   bool _wasInactive = false;
   int _index = 0;
 
+  // Contrôles de qualité (luminosité, netteté).
+  QualityResult? _quality;
+  bool _qualityAvailable = false;
+  DateTime _lastAnalysis = DateTime.fromMillisecondsSinceEpoch(0);
+
   List<CaptureAngle> get _angles =>
       widget.onlyAngle == null ? CaptureAngle.values : [widget.onlyAngle!];
 
-
   CaptureAngle get _current => _angles[_index];
+
+  /// Si les contrôles sont indisponibles, on laisse quand même prendre la photo.
+  bool get _canShoot => !_qualityAvailable || (_quality?.isOk ?? false);
 
   @override
   void initState() {
@@ -62,7 +70,6 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         c.dispose();
       }
     } else if (state == AppLifecycleState.resumed && _wasInactive) {
-
       _wasInactive = false;
       _initCamera();
     }
@@ -79,15 +86,25 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         (c) => c.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,
       );
-
       // veryHigh = 1080p. On pourra passer à ultraHigh si Personne B le demande.
       final controller = CameraController(
         front,
         ResolutionPreset.veryHigh,
         enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.yuv420,
       );
       await controller.initialize(); // demande la permission caméra au besoin
-
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      var streaming = false;
+      try {
+        await controller.startImageStream(_onFrame);
+        streaming = true;
+      } on CameraException {
+        // Contrôles indisponibles : on laisse quand même prendre la photo.
+      }
       if (!mounted) {
         await controller.dispose();
         return;
@@ -95,7 +112,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       setState(() {
         _error = null;
         _controller = controller;
-
+        _quality = null;
+        _qualityAvailable = streaming;
       });
     } on CameraException catch (e) {
       _showError(
@@ -108,6 +126,23 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     }
   }
 
+  // Analyse une image sur ~2,5 par seconde (le plan 0 est la luminance).
+  void _onFrame(CameraImage image) {
+    final now = DateTime.now();
+    if (now.difference(_lastAnalysis) < const Duration(milliseconds: 400)) {
+      return;
+    }
+    _lastAnalysis = now;
+    final plane = image.planes.first;
+    final result = assessQuality(
+      luma: plane.bytes,
+      width: image.width,
+      height: image.height,
+      rowStride: plane.bytesPerRow,
+    );
+    if (mounted) setState(() => _quality = result);
+  }
+
   void _showError(String message) {
     if (!mounted) return;
     setState(() => _error = message);
@@ -115,20 +150,20 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
 
   Future<void> _takePhoto() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized || _taking) {
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _taking ||
+        !_canShoot) {
       return;
     }
     setState(() => _taking = true);
-
     try {
       final file = await controller.takePicture();
       if (!mounted) return;
       ref.read(capturedPhotosProvider.notifier).setPhoto(_current, file.path);
-
       if (_index < _angles.length - 1) {
         // Photo suivante.
         setState(() {
-
           _index++;
           _taking = false;
         });
@@ -161,7 +196,6 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     if (_error != null) {
       return _ErrorView(
         message: _error!,
-
         onRetry: () {
           setState(() => _error = null);
           _initCamera();
@@ -177,6 +211,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
 
     // previewSize est en paysage : on échange largeur et hauteur (écran en portrait).
     final preview = controller.value.previewSize!;
+    final quality = _quality;
+    final ovalColor = quality == null
+        ? Colors.white
+        : (quality.isOk ? Colors.greenAccent : Colors.orangeAccent);
 
     return Stack(
       fit: StackFit.expand,
@@ -192,9 +230,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
             ),
           ),
         ),
-        // Masque sombre avec l'ovale de guidage.
-        const SizedBox.expand(child: CustomPaint(painter: FaceOvalPainter())),
-
+        // Masque sombre avec l'ovale de guidage (vert si les conditions sont bonnes).
+        SizedBox.expand(
+          child: CustomPaint(painter: FaceOvalPainter(borderColor: ovalColor)),
+        ),
         SafeArea(
           child: Column(
             children: [
@@ -211,9 +250,13 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
                 prompt: _current.prompt,
               ),
               const Spacer(),
+              _QualityHint(result: quality),
               Padding(
                 padding: const EdgeInsets.only(bottom: 32),
-                child: _ShutterButton(busy: _taking, onTap: _takePhoto),
+                child: _ShutterButton(
+                  busy: _taking || !_canShoot,
+                  onTap: _takePhoto,
+                ),
               ),
             ],
           ),
@@ -227,7 +270,6 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
 class _PromptBanner extends StatelessWidget {
   final String step;
   final String prompt;
-
 
   const _PromptBanner({required this.step, required this.prompt});
 
@@ -260,7 +302,47 @@ class _PromptBanner extends StatelessWidget {
         ],
       ),
     );
+  }
+}
 
+/// Message sur la qualité de l'image (luminosité, netteté).
+class _QualityHint extends StatelessWidget {
+  final QualityResult? result;
+
+  const _QualityHint({required this.result});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = result;
+    if (r == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: (r.isOk ? Colors.green : Colors.deepOrange)
+            .withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            r.isOk ? 'Conditions correctes' : r.issues.first.message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (kShowQualityDebug)
+            Text(
+              'Luminosité ${r.brightness.round()} · Netteté ${r.sharpness.round()}',
+              style: const TextStyle(color: Colors.white70, fontSize: 13),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -293,7 +375,6 @@ class _ShutterButton extends StatelessWidget {
             ),
           ),
         ),
-
       ),
     );
   }
@@ -326,7 +407,6 @@ class _ErrorView extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-
               style: const TextStyle(color: Colors.white, fontSize: 18),
             ),
             const SizedBox(height: 32),
