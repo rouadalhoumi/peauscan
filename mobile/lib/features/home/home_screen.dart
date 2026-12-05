@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/config/app_config.dart';
+import '../capture/capture_screen.dart';
 
-/// Écran d'accueil. Le bouton sera activé à l'étape 4 (capture guidée).
+/// Écran d'accueil : le bouton lance la capture guidée.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -28,6 +29,7 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 24),
               Card(
                 child: Padding(
+
                   padding: const EdgeInsets.all(16),
                   child: Text(
                     "PeauScan n'est pas un dispositif médical. "
@@ -46,9 +48,11 @@ class HomeScreen extends StatelessWidget {
                 style: textTheme.bodyMedium,
               ),
               const SizedBox(height: 12),
-              const FilledButton(
-                onPressed: null, // activé à l'étape 4
-                child: Text("Commencer l'analyse"),
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CaptureScreen()),
+                ),
+                child: const Text("Commencer l'analyse"),
               ),
             ],
           ),
