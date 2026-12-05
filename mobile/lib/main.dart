@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/storage/preferences.dart';
 
-void main() {
-  // ProviderScope is required by Riverpod: it stores the state of the whole app.
-  runApp(const ProviderScope(child: PeauScanApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+
+  // ProviderScope est requis par Riverpod : il stocke l'état de toute l'app.
+  runApp(
+    ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      child: const PeauScanApp(),
+    ),
+  );
 }

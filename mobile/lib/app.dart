@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/home/home_screen.dart';
+import 'features/onboarding/onboarding_controller.dart';
+import 'features/onboarding/onboarding_screen.dart';
 
-/// Root widget: sets the theme, the French language and the first screen.
-class PeauScanApp extends StatelessWidget {
+/// Widget racine : thème, langue française et premier écran.
+class PeauScanApp extends ConsumerWidget {
   const PeauScanApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Onboarding terminé -> accueil ; sinon on affiche l'onboarding.
+    final onboardingDone = ref.watch(onboardingCompleteProvider);
+
     return MaterialApp(
       title: 'PeauScan',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      // The whole app is in French.
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr')],
       localizationsDelegates: const [
@@ -22,7 +27,7 @@ class PeauScanApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const HomeScreen(),
+      home: onboardingDone ? const HomeScreen() : const OnboardingScreen(),
     );
   }
 }
