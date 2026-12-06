@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.inference import SkinModel
+from app.recommendations import build_recommendations
 
 MAX_BYTES = 10 * 1024 * 1024
 MIN_SIDE = int(os.getenv("MIN_SIDE", "224"))   # the app sends >= 720 px; lower it only for tiny test photos
@@ -66,6 +67,8 @@ async def create_scan(images: list[UploadFile] = File(...), angles: list[str] = 
         score = int(round(100 * float(merged[model.classes.index(name)])))
         overall[name] = {"level": level_of(score), "score": score, "count": None, "area_pct": None}
 
+    recommendations, safety_notes = build_recommendations(status, overall)
+
     round3 = lambda v: [round(float(x), 3) for x in v]
     return {
         "scan_id": str(uuid.uuid4()),
@@ -79,6 +82,7 @@ async def create_scan(images: list[UploadFile] = File(...), angles: list[str] = 
                        "combined": round3(a["combined"])}}
             for angle, a in analyses
         ],
-        "recommendations": [],
+        "recommendations": recommendations,
+        "safety_notes": safety_notes,
         "disclaimer": DISCLAIMER,
     }
