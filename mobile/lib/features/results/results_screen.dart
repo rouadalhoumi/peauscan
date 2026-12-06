@@ -1,7 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/models/scan_result.dart';
+import '../../core/theme/app_background.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/glass_card.dart';
 import '../capture/capture_state.dart';
 import 'results_format.dart';
 import 'scan_controller.dart';
@@ -14,6 +19,15 @@ CaptureAngle? _angleOf(String apiName) {
   }
   return null;
 }
+
+/// Les anneaux de scores sont montrés si l'analyse est conclusive (ok), ou
+/// si elle est « normale » et que le serveur a quand même envoyé les 3 scores.
+bool _canShowRings(ScanResult r) =>
+    r.hasScores ||
+    (r.status == ResultStatus.normal &&
+        r.acne != null &&
+        r.wrinkles != null &&
+        r.spots != null);
 
 /// Résultats de l'analyse : scores, photos annotées, conseils.
 class ResultsScreen extends ConsumerWidget {
@@ -32,76 +46,78 @@ class ResultsScreen extends ConsumerWidget {
     final notice = resultNotice(result);
     final disclaimer =
         result.disclaimer.isEmpty ? kDisclaimerFallback : result.disclaimer;
+    final topInset = MediaQuery.of(context).padding.top + kToolbarHeight;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('Résultats'),
         automaticallyImplyLeading: false,
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text(
-                    'Analyse du ${formatDate(result.createdAt.toLocal())}',
-                    style: textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  if (notice != null) _NoticeCard(message: notice),
-                  if (result.hasScores) ...[
-                    _ProblemCard(
-                      title: problemLabel('acne'),
-                      summary: result.acne!,
+      body: AppBackground(
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 16),
+                  children: [
+                    Text(
+                      'Analyse du ${formatDate(result.createdAt.toLocal())}',
+                      style: textTheme.titleMedium
+                          ?.copyWith(color: AppTheme.inkSoft),
                     ),
-                    _ProblemCard(
-                      title: problemLabel('wrinkles'),
-                      summary: result.wrinkles!,
-                    ),
-                    _ProblemCard(
-                      title: problemLabel('spots'),
-                      summary: result.spots!,
-                    ),
-                    if (result.images.isNotEmpty) ...[
-                      const _SectionTitle('Vos photos'),
-                      for (final image in result.images)
-                        _PhotoSection(
-                          image: image,
-                          path: photos[_angleOf(image.angle)],
-                        ),
+                    const SizedBox(height: 12),
+                    if (notice != null) ...[
+                      _NoticeCard(message: notice),
+                      const SizedBox(height: 12),
                     ],
-                    if (result.recommendations.isNotEmpty) ...[
-                      const _SectionTitle('Nos conseils'),
-                      for (final rec in result.recommendations)
-                        _RecommendationCard(rec: rec),
+                    if (_canShowRings(result)) _ScoresCard(result: result),
+                    if (result.hasScores) ...[
+                      if (result.images.isNotEmpty) ...[
+                        const _SectionTitle('Vos photos'),
+                        for (final image in result.images)
+                          _PhotoSection(
+                            image: image,
+                            path: photos[_angleOf(image.angle)],
+                          ),
+                      ],
+                      if (result.recommendations.isNotEmpty) ...[
+                        const _SectionTitle('Nos conseils'),
+                        for (final rec in result.recommendations)
+                          _RecommendationCard(rec: rec),
+                      ],
                     ],
+                    const SizedBox(height: 16),
+                    Text(
+                      disclaimer,
+                      style: textTheme.bodyMedium
+                          ?.copyWith(color: AppTheme.inkSoft),
+                    ),
                   ],
-                  const SizedBox(height: 16),
-                  Text(disclaimer, style: textTheme.bodyMedium),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    final controller =
-                        ref.read(scanControllerProvider.notifier);
-                    final photosNotifier =
-                        ref.read(capturedPhotosProvider.notifier);
-                    Navigator.of(context).popUntil((route) => route.isFirst);
-                    controller.reset();
-                    photosNotifier.clear();
-                  },
-                  child: const Text('Terminer'),
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      final controller =
+                          ref.read(scanControllerProvider.notifier);
+                      final photosNotifier =
+                          ref.read(capturedPhotosProvider.notifier);
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                      controller.reset();
+                      photosNotifier.clear();
+                    },
+                    child: const Text('Terminer'),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -115,25 +131,218 @@ class _NoticeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.info_outline),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
+    return GlassCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.info_outline, color: AppTheme.inkSoft),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _Entry {
+  final String title;
+  final ProblemSummary summary;
+
+  const _Entry(this.title, this.summary);
+}
+
+/// Les trois anneaux de scores, puis le détail (boutons, surface) s'il existe.
+class _ScoresCard extends StatelessWidget {
+  final ScanResult result;
+
+  const _ScoresCard({required this.result});
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final entries = [
+      _Entry(problemLabel('acne'), result.acne!),
+      _Entry(problemLabel('wrinkles'), result.wrinkles!),
+      _Entry(problemLabel('spots'), result.spots!),
+    ];
+    final details = <Widget>[
+      for (final e in entries)
+        if (problemDetail(e.summary).isNotEmpty)
+          _DetailRow(label: e.title, detail: problemDetail(e.summary)),
+    ];
+
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Vos scores', style: textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            "Estimations sur 100 : plus le score est bas, mieux c'est.",
+            style: textTheme.bodyMedium?.copyWith(color: AppTheme.inkSoft),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final e in entries)
+                Expanded(child: _ScoreRing(title: e.title, summary: e.summary)),
+            ],
+          ),
+          if (details.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 12),
+            ...details,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  final String label;
+  final String detail;
+
+  const _DetailRow({required this.label, required this.detail});
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 72,
+            child: Text(
+              label,
+              style:
+                  textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          Expanded(child: Text(detail, style: textTheme.bodyMedium)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScoreRing extends StatelessWidget {
+  final String title;
+  final ProblemSummary summary;
+
+  const _ScoreRing({required this.title, required this.summary});
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final color = levelColor(summary.level);
+    final fraction = (summary.score / 100).clamp(0.0, 1.0).toDouble();
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label:
+          '$title : score ${summary.score} sur 100, niveau ${levelLabel(summary.level)}',
+      child: Column(
+        children: [
+          SizedBox(
+            width: 88,
+            height: 88,
+            child: CustomPaint(
+              painter: _RingPainter(
+                value: fraction,
+                color: color,
+                track: color.withAlpha(45),
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${summary.score}',
+                      style: textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                    Text(
+                      '/100',
+                      style: textTheme.bodySmall
+                          ?.copyWith(color: AppTheme.inkSoft),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style:
+                textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          _LevelChip(level: summary.level),
+        ],
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  final double value;
+  final Color color;
+  final Color track;
+
+  const _RingPainter({
+    required this.value,
+    required this.color,
+    required this.track,
+  });
+
+  static const double _stroke = 9;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = (size.shortestSide - _stroke) / 2;
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _stroke
+        ..color = track,
+    );
+
+    if (value > 0) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * value,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = _stroke
+          ..strokeCap = StrokeCap.round
+          ..color = color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.value != value || old.color != color || old.track != track;
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -164,52 +373,13 @@ class _LevelChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
+        color: const Color(0xB3FFFFFF),
         border: Border.all(color: color, width: 1.5),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Text(
         levelLabel(level),
         style: TextStyle(color: color, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-class _ProblemCard extends StatelessWidget {
-  final String title;
-  final ProblemSummary summary;
-
-  const _ProblemCard({required this.title, required this.summary});
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final detail = problemDetail(summary);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(title, style: textTheme.titleLarge)),
-                _LevelChip(level: summary.level),
-              ],
-            ),
-            const SizedBox(height: 12),
-            LinearProgressIndicator(
-              value: (summary.score / 100).clamp(0.0, 1.0),
-              minHeight: 8,
-              color: levelColor(summary.level),
-              semanticsLabel: '$title : score ${summary.score}',
-            ),
-            const SizedBox(height: 8),
-            Text('Score : ${summary.score}', style: textTheme.bodyLarge),
-            if (detail.isNotEmpty) Text(detail, style: textTheme.bodyMedium),
-          ],
-        ),
       ),
     );
   }
