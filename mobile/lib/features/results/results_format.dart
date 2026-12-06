@@ -2,7 +2,9 @@ import 'dart:ui' show Color;
 
 import '../../core/api/models/scan_result.dart';
 
-String levelLabel(Level level) {
+/// Libellé du niveau ; vide si le niveau est absent (routine d'entretien).
+String levelLabel(Level? level) {
+  if (level == null) return '';
   switch (level) {
     case Level.low:
       return 'Faible';
@@ -34,6 +36,8 @@ String problemLabel(String problem) {
       return 'Rides';
     case 'spots':
       return 'Taches';
+    case 'normal':
+      return 'Entretien de la peau';
     default:
       return problem;
   }

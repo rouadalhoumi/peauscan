@@ -33,6 +33,9 @@ ResultStatus resultStatusFromString(String? value) {
   }
 }
 
+List<String> _strings(dynamic v) =>
+    (v as List<dynamic>? ?? []).map((e) => e as String).toList();
+
 /// Résumé d'un problème (acné, rides ou taches).
 /// `count` n'existe que pour l'acné, `areaPct` que pour rides et taches.
 class ProblemSummary {
@@ -105,14 +108,17 @@ class ScanImage {
   }
 }
 
-/// Conseils personnalisés pour un problème.
+/// Conseils pour un problème, ou routine d'entretien.
+/// `problem` vaut "acne", "wrinkles", "spots" ou "normal" (entretien).
+/// `level` est null pour "normal".
 class Recommendation {
-  final String problem; // "acne" | "wrinkles" | "spots"
-  final Level level;
+  final String problem;
+  final Level? level;
   final List<String> ingredients;
   final List<String> morning;
   final List<String> evening;
   final List<String> advice;
+  final bool seeProfessional;
 
   const Recommendation({
     required this.problem,
@@ -121,20 +127,20 @@ class Recommendation {
     required this.morning,
     required this.evening,
     required this.advice,
+    this.seeProfessional = false,
   });
 
   factory Recommendation.fromJson(Map<String, dynamic> json) {
-    List<String> strings(dynamic v) =>
-        (v as List<dynamic>? ?? []).map((e) => e as String).toList();
-
     final routine = json['routine'] as Map<String, dynamic>? ?? {};
+    final rawLevel = json['level'] as String?;
     return Recommendation(
       problem: json['problem'] as String,
-      level: levelFromString(json['level'] as String),
-      ingredients: strings(json['ingredients']),
-      morning: strings(routine['morning']),
-      evening: strings(routine['evening']),
-      advice: strings(json['advice']),
+      level: rawLevel == null ? null : levelFromString(rawLevel),
+      ingredients: _strings(json['ingredients']),
+      morning: _strings(routine['morning']),
+      evening: _strings(routine['evening']),
+      advice: _strings(json['advice']),
+      seeProfessional: json['see_professional'] as bool? ?? false,
     );
   }
 }
@@ -149,6 +155,7 @@ class ScanResult {
   final ProblemSummary? spots;
   final List<ScanImage> images;
   final List<Recommendation> recommendations;
+  final List<String> safetyNotes;
   final String disclaimer;
 
   const ScanResult({
@@ -160,6 +167,7 @@ class ScanResult {
     this.spots,
     required this.images,
     required this.recommendations,
+    this.safetyNotes = const [],
     required this.disclaimer,
   });
 
@@ -191,6 +199,7 @@ class ScanResult {
       recommendations: (json['recommendations'] as List<dynamic>? ?? [])
           .map((r) => Recommendation.fromJson(r as Map<String, dynamic>))
           .toList(),
+      safetyNotes: _strings(json['safety_notes']),
       disclaimer: json['disclaimer'] as String? ?? '',
     );
   }
