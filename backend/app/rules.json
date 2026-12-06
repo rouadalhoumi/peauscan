@@ -1,0 +1,113 @@
+{
+  "safety_notes": [
+    "Utilisez un SPF 30+ chaque matin quand vous employez des acides ou du rétinol : ils rendent la peau plus sensible au soleil.",
+    "Testez un nouveau produit sur une petite zone, et introduisez un seul actif à la fois.",
+    "Arrêtez en cas de brûlure, de rougeur ou de gonflement persistants.",
+    "Sans amélioration après 8 à 12 semaines, ou en cas de douleur ou d’inflammation forte, consultez un professionnel de santé.",
+    "Grossesse ou allaitement : demandez l’avis de votre médecin avant d’utiliser du rétinol, de l’acide salicylique ou du peroxyde de benzoyle."
+  ],
+  "problems": {
+    "acne": {
+      "low": {
+        "ingredients": ["niacinamide 2–5 %", "nettoyant doux", "hydratant non comédogène", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Niacinamide", "Hydratant non comédogène", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Hydratant non comédogène"]
+        },
+        "advice": ["Ne percez pas les boutons."]
+      },
+      "moderate": {
+        "ingredients": ["acide azélaïque 10 %", "acide salicylique 0,5–2 %", "peroxyde de benzoyle 2,5 % (sur les boutons)", "niacinamide", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Niacinamide", "Hydratant non comédogène", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Un seul actif au choix : acide azélaïque ou acide salicylique", "Hydratant non comédogène"]
+        },
+        "advice": [
+          "Introduisez un seul actif, 2 à 3 soirs par semaine au début.",
+          "Le peroxyde de benzoyle s’applique sur les boutons seulement."
+        ]
+      },
+      "high": {
+        "ingredients": ["nettoyant doux", "hydratant non comédogène", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Hydratant non comédogène", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Hydratant non comédogène"]
+        },
+        "advice": [
+          "Évitez de cumuler plusieurs actifs forts.",
+          "Consultez un dermatologue : une acné marquée est mieux prise en charge avec un avis médical."
+        ],
+        "see_professional": true
+      }
+    },
+    "spots": {
+      "low": {
+        "ingredients": ["vitamine C", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Vitamine C", "Hydratant", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Hydratant"]
+        },
+        "advice": ["Réappliquez la crème solaire toutes les 2 heures en extérieur."]
+      },
+      "moderate": {
+        "ingredients": ["acide azélaïque 10 %", "niacinamide", "AHA doux (acide glycolique ou lactique)", "vitamine C", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Vitamine C", "Hydratant", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Acide azélaïque ou AHA doux, 1 à 2 soirs par semaine (jamais ensemble)", "Hydratant"]
+        },
+        "advice": ["Comptez 8 à 12 semaines ; le soleil annule les progrès."]
+      },
+      "high": {
+        "ingredients": ["nettoyant doux", "hydratant", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Hydratant", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Hydratant"]
+        },
+        "advice": [
+          "Protection solaire stricte, tous les jours.",
+          "Consultez un dermatologue. Une tache qui change de forme, de couleur ou de taille, qui saigne ou qui est asymétrique doit être vue par un médecin : l’application ne peut pas la juger."
+        ],
+        "see_professional": true
+      }
+    },
+    "wrinkles": {
+      "low": {
+        "ingredients": ["acide hyaluronique", "vitamine C", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Vitamine C", "Hydratant à l’acide hyaluronique", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Hydratant à l’acide hyaluronique"]
+        },
+        "advice": ["La protection solaire quotidienne est le geste le plus utile pour prévenir les rides."]
+      },
+      "moderate": {
+        "ingredients": ["rétinol (le soir)", "bakuchiol (alternative au rétinol)", "acide hyaluronique", "vitamine C", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Vitamine C", "Hydratant à l’acide hyaluronique", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Rétinol ou bakuchiol, 2 soirs par semaine au début", "Hydratant"]
+        },
+        "advice": ["Le rétinol peut irriter : commencez doucement, et pas pendant la grossesse ni l’allaitement."]
+      },
+      "high": {
+        "ingredients": ["rétinol (le soir, progressif)", "acide hyaluronique", "vitamine C", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Vitamine C", "Hydratant à l’acide hyaluronique", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Rétinol, 2 soirs par semaine au début", "Hydratant"]
+        },
+        "advice": [
+          "Augmentez le rétinol progressivement ; pas de rétinol pendant la grossesse ni l’allaitement.",
+          "Un professionnel peut proposer des soins adaptés."
+        ]
+      }
+    },
+    "normal": {
+      "default": {
+        "ingredients": ["nettoyant doux", "hydratant", "SPF 30+"],
+        "routine": {
+          "morning": ["Nettoyant doux", "Hydratant", "SPF 30+"],
+          "evening": ["Nettoyant doux", "Hydratant"]
+        },
+        "advice": ["Aucun des 3 problèmes n’a été détecté par l’analyse. Refaites un scan si votre peau change."]
+      }
+    }
+  }
+}
