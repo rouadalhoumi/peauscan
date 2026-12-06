@@ -12,6 +12,7 @@ class HistoryEntry {
   final ProblemSummary wrinkles;
   final ProblemSummary spots;
   final List<Recommendation> recommendations;
+  final List<String> safetyNotes;
 
   const HistoryEntry({
     required this.id,
@@ -20,6 +21,7 @@ class HistoryEntry {
     required this.wrinkles,
     required this.spots,
     required this.recommendations,
+    this.safetyNotes = const [],
   });
 
   /// Crée une entrée à partir d'un résultat, ou null si l'analyse n'a pas de
@@ -34,6 +36,7 @@ class HistoryEntry {
       wrinkles: result.wrinkles!,
       spots: result.spots!,
       recommendations: result.recommendations,
+      safetyNotes: result.safetyNotes,
     );
   }
 
@@ -55,6 +58,7 @@ class HistoryEntry {
         'acne': _summaryToJson(acne),
         'wrinkles': _summaryToJson(wrinkles),
         'spots': _summaryToJson(spots),
+        'safety_notes': safetyNotes,
         'recommendations': [
           for (final r in recommendations) _recommendationToJson(r),
         ],
@@ -68,6 +72,9 @@ class HistoryEntry {
       wrinkles:
           ProblemSummary.fromJson(json['wrinkles'] as Map<String, dynamic>),
       spots: ProblemSummary.fromJson(json['spots'] as Map<String, dynamic>),
+      safetyNotes: (json['safety_notes'] as List<dynamic>? ?? [])
+          .map((e) => e as String)
+          .toList(),
       recommendations: (json['recommendations'] as List<dynamic>? ?? [])
           .map((r) => Recommendation.fromJson(r as Map<String, dynamic>))
           .toList(),
@@ -84,10 +91,11 @@ Map<String, dynamic> _summaryToJson(ProblemSummary s) => {
 
 Map<String, dynamic> _recommendationToJson(Recommendation r) => {
       'problem': r.problem,
-      'level': r.level.name,
+      'level': r.level?.name,
       'ingredients': r.ingredients,
       'routine': {'morning': r.morning, 'evening': r.evening},
       'advice': r.advice,
+      'see_professional': r.seeProfessional,
     };
 
 /// Variation du score entre la dernière analyse et la précédente.
